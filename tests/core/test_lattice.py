@@ -192,6 +192,33 @@ def test_set_get_magnet_component_roundtrip(sc):
     sc.lattice.set_magnet_component(quad_idx, original, 'B', order=1, use_design=True)
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize('use_design', [False, True])
+def test_ensure_max_order_preserves_higher_order_tracking(hmba_lattice_file, use_design):
+    """Extending then requesting a lower order keeps higher multipoles active."""
+    lat = ATLattice(lattice_file=hmba_lattice_file)
+    elem = at.Quadrupole('TESTQUAD', 1.0, 0.0)
+    ring = lat.design if use_design else lat.ring
+    ring.insert(1, elem)
+
+    lat.ensure_max_order(1, 5, use_design=use_design)
+    assert elem.MaxOrder == 5
+    assert len(elem.PolynomA) == len(elem.PolynomB) == 6
+
+    elem.PolynomB[5] = 1e10
+    tracking_ring = at.Lattice([elem], energy=3e9)
+    particle = np.zeros((6, 1), order='F')
+    particle[0, 0] = 1e-3
+    before = at.lattice_pass(tracking_ring, particle.copy(order='F'))
+    assert abs(before[1].item()) > 1e-6
+
+    lat.ensure_max_order(1, 0, use_design=use_design)
+    assert elem.MaxOrder == 5
+    assert elem.PolynomB[5] == 1e10
+    after = at.lattice_pass(tracking_ring, particle.copy(order='F'))
+    np.testing.assert_allclose(after, before, rtol=1e-12, atol=1e-15)
+
+
 @pytest.mark.parametrize('use_design', [False, True])
 @pytest.mark.parametrize('max_order', [0, 1])
 def test_ensure_max_order_corrector(hmba_lattice_file, use_design, max_order):

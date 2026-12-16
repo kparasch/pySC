@@ -371,6 +371,9 @@ class ATLattice(Lattice):
                 extended = np.zeros(max_order + 1, dtype=np.asarray(polynomial).dtype)
                 extended[:len(polynomial)] = polynomial
                 setattr(elem, attribute, extended)
+        if len(elem.PolynomB) != len(elem.PolynomA):
+            raise ValueError(f'Polynoms A and B are of different length. {index=}')
+        elem.MaxOrder = len(elem.PolynomB) - 1
 
     def get_magnet_component(self, index: int, component_type: Literal['A', 'B'],
                              order: int, use_design=True) -> float:

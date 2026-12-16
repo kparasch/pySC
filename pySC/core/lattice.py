@@ -59,7 +59,8 @@ class Lattice(BaseModel, extra="forbid"):
         turns_tracked = 0
         while turns_left_to_track >= turns_per_chunk:
             track_data = self.track(new_bunch, indices=indices, n_turns=turns_per_chunk, use_design=use_design,
-                                                    coordinates=coordinates, modify_bunch_in_place=True)
+                                                    coordinates=coordinates, modify_bunch_in_place=True,
+                                                    start_turn=turns_tracked)
             mean_data_chunk, transmission_chunk = apply_mean_and_transmission_threshold(track_data, transmission_threshold)
             xy[:, :, turns_tracked:turns_tracked + turns_per_chunk] = mean_data_chunk
             transmission[turns_tracked:turns_tracked + turns_per_chunk] = transmission_chunk
@@ -68,7 +69,8 @@ class Lattice(BaseModel, extra="forbid"):
 
         if turns_left_to_track != 0:
             track_data = self.track(new_bunch, indices=indices, n_turns=turns_left_to_track, use_design=use_design,
-                                                    coordinates=coordinates, modify_bunch_in_place=True)
+                                                    coordinates=coordinates, modify_bunch_in_place=True,
+                                                    start_turn=turns_tracked)
 
             mean_data_chunk, transmission_chunk = apply_mean_and_transmission_threshold(track_data, transmission_threshold)
             xy[:, :, turns_tracked:] = mean_data_chunk
@@ -144,7 +146,8 @@ class ATLattice(Lattice):
         self.orbit_guess = list(guess)
 
     def track(self, bunch: nparray, indices: Optional[list[int]] = None, n_turns: int = 1, use_design: bool = False, coordinates: Optional[list] = None,
-              modify_bunch_in_place: bool = False) -> nparray:
+              modify_bunch_in_place: bool = False, start_turn: int = 0) -> nparray:
+        """Track from ``start_turn`` to preserve RF timing when resuming a bunch."""
         new_bunch = bunch.copy()
         new_bunch[:,4], new_bunch[:,5] = new_bunch[:,5].copy(), new_bunch[:,4].copy()  # swap zeta and delta for AT
         if use_design:
@@ -160,15 +163,15 @@ class ATLattice(Lattice):
 
         if indices is not None:
             if self.omp_num_threads is not None:
-                out = at.patpass(ring, new_bunch.T, refpts=indices, nturns=n_turns)
+                out = at.patpass(ring, new_bunch.T, refpts=indices, nturns=n_turns, turn=start_turn)
             else:
-                out = ring.track(new_bunch.T, refpts=indices, nturns=n_turns, in_place=True)[0]
+                out = ring.track(new_bunch.T, refpts=indices, nturns=n_turns, in_place=True, turn=start_turn)[0]
             #out = self._design.track(bunch.T, refpts=indices, nturns=n_turns)[0]
         else:
             if self.omp_num_threads is not None:
-                out = at.patpass(ring, new_bunch.T, nturns=n_turns)
+                out = at.patpass(ring, new_bunch.T, nturns=n_turns, turn=start_turn)
             else:
-                out = ring.track(new_bunch.T, nturns=n_turns, in_place=True)[0]
+                out = ring.track(new_bunch.T, nturns=n_turns, in_place=True, turn=start_turn)[0]
             # out = ring.track(bunch.T, nturns=n_turns)[0]
         #     if indices is not None:
         #         out = ring.track(bunch.T, refpts=indices, nturns=n_turns)[0]

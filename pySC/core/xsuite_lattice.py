@@ -101,7 +101,9 @@ class XSuiteLattice(Lattice):
             self._design.build_tracker(_context=self._context)
 
     def track(self, bunch: nparray, indices: Optional[list[int]] = None, n_turns: int = 1, use_design: bool = False,
-              coordinates: Optional[list] = None, modify_bunch_in_place: bool = False) -> nparray:
+              coordinates: Optional[list] = None, modify_bunch_in_place: bool = False,
+              start_turn: int = 0) -> nparray:
+        """Track from ``start_turn`` to preserve RF timing when resuming a bunch."""
         n_particles = bunch.shape[0]
 
         if indices is None:
@@ -117,6 +119,7 @@ class XSuiteLattice(Lattice):
         particles = line.build_particles(x = bunch[:, 0], px = bunch[:, 1],
                              y = bunch[:, 2], py = bunch[:, 3],
                              zeta = bunch[:, 4], delta = bunch[:, 5])
+        particles.at_turn[:] = start_turn
 
         ## transform coordinates to indices
         if coordinates is None:

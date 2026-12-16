@@ -22,6 +22,38 @@ class _FakeLine:
         return self._twiss
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize('use_design', [False, True])
+def test_xsuite_track_mean_chunked_detuned_rf(use_design):
+    """An absolute-time RF cavity must see continuous turns across chunks."""
+    xt = pytest.importorskip('xtrack')
+    line = xt.Line(elements=[
+        xt.Drift(length=100.0),
+        xt.Cavity(voltage=1e5, frequency=clight / 100.0 + 1000.0,
+                  absolute_time=1),
+    ])
+    line.particle_ref = xt.Particles(p0c=3e9, mass0=xt.ELECTRON_MASS_EV)
+    line.build_tracker(compile=False)
+    lattice = XSuiteLattice.model_construct(lattice_file='unused.json')
+    lattice._ring = line
+    lattice._design = line.copy()
+    lattice._design.build_tracker(compile=False)
+    bunch = np.zeros((1, 6))
+    coordinates = ['x', 'px', 'y', 'py', 'tau', 'delta']
+    expected = lattice.track(bunch, n_turns=15, use_design=use_design,
+                             coordinates=coordinates).mean(axis=1)
+    assert np.all(np.isfinite(expected))
+    assert np.ptp(expected[-1]) > 1e-8
+
+    for chunk_size in (10, 5):
+        lattice.turns_per_chunk = chunk_size
+        actual, transmission = lattice.track_mean(
+            bunch, n_turns=15, use_design=use_design, coordinates=coordinates)
+        # Rebuilding particles introduces roundoff in longitudinal coordinates.
+        np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
+        np.testing.assert_array_equal(transmission, np.ones(15))
+
+
 def test_xsuite_get_twiss_exposes_chromatic_keys():
     """XSuiteLattice.get_twiss maps chromatic Twiss fields into pySC keys."""
     values = np.array([0.0, 1.0, 2.0])

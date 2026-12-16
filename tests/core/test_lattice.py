@@ -147,6 +147,37 @@ def test_track_mean_shape(sc):
     assert transmission.shape == (n_turns,)
 
 
+@pytest.mark.regression
+@pytest.mark.filterwarnings('ignore:no parallel computation for a single particle')
+@pytest.mark.parametrize('use_design', [False, True])
+@pytest.mark.parametrize('with_indices', [False, True])
+@pytest.mark.parametrize('parallel', [False, True])
+def test_track_mean_chunked_detuned_rf(hmba_lattice_file, use_design, with_indices, parallel):
+    """Chunk boundaries must not reset the RF phase's absolute turn count."""
+    lat = ATLattice(lattice_file=hmba_lattice_file)
+    ring = lat.design if use_design else lat.ring
+    cavity = next(elem for elem in ring if isinstance(elem, at.RFCavity))
+    cavity.Frequency += 1000.0
+    indices = [1, len(ring)] if with_indices else None
+    coordinates = ['x', 'px', 'y', 'py', 'tau', 'delta']
+    bunch = np.zeros((1, 6))
+    # One particle exercises the patpass branch without spawning a worker pool.
+    if parallel:
+        lat._omp_num_threads = 1
+    expected = lat.track(bunch, indices=indices, n_turns=150,
+                         use_design=use_design, coordinates=coordinates).mean(axis=1)
+    assert np.all(np.isfinite(expected))
+
+    for chunk_size in (100, 50):
+        lat.turns_per_chunk = chunk_size
+        actual, transmission = lat.track_mean(
+            bunch, indices=indices, n_turns=150,
+            use_design=use_design, coordinates=coordinates)
+        np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-14)
+        np.testing.assert_array_equal(transmission, np.ones(150))
+    np.testing.assert_array_equal(bunch, np.zeros((1, 6)))
+
+
 def test_track_mean_chunked(sc):
     """track_mean with small turns_per_chunk matches large turns_per_chunk result."""
     bunch = np.zeros((2, 6))

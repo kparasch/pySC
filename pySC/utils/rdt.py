@@ -87,7 +87,9 @@ def get_integrated_strengths_with_feeddown(SC: "SimulatedCommissioning", use_des
             integrated_strengths['norm'][temp_max_order] = np.zeros(N)
             integrated_strengths['skew'][temp_max_order] = np.zeros(N)
 
-        AB = (np.array(magnet.B) + 1.j*np.array(magnet.A)) * np.exp(-1.j*roll) * magnet.length #* FACTORIAL[:len(magnet.B)]
+        # A roll rotates both the field and the coordinates in each z**n term.
+        orders = np.arange(len(magnet.B)) + 1
+        AB = (np.array(magnet.B) + 1.j*np.array(magnet.A)) * np.exp(-1.j*orders*roll) * magnet.length
         if isinstance(SC.lattice, XSuiteLattice):
             AB /= FACTORIAL[:len(AB)]
             # TODO: add test when xsuite tests get implemented.

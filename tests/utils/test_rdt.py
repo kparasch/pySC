@@ -2,6 +2,9 @@
 import numpy as np
 import pytest
 from types import SimpleNamespace
+from unittest.mock import Mock
+
+from pySC.core.xsuite_lattice import XSuiteLattice
 
 from pySC.utils.rdt import (
     binomial_coeff,
@@ -95,6 +98,46 @@ class TestFeeddown:
 
 
 class TestIntegratedStrengthsWithFeeddown:
+    @pytest.mark.parametrize('order', [1, 2], ids=['quadrupole', 'sextupole'])
+    @pytest.mark.parametrize('initially_skew', [False, True])
+    @pytest.mark.parametrize('xsuite', [False, True], ids=['AT', 'XSuite'])
+    @pytest.mark.parametrize('use_design', [False, True])
+    def test_roll_converts_normal_and_skew_strengths(
+        self, order, initially_skew, xsuite, use_design
+    ):
+        """A 45-degree quadrupole or 30-degree sextupole roll exchanges poles."""
+        normal = np.zeros(order + 1)
+        skew = np.zeros(order + 1)
+        # Set unit integrated strength in the returned MAD-X convention.
+        length = 0.5
+        coefficient = 1 / length if xsuite else 1 / (length * FACTORIAL[order])
+        (skew if initially_skew else normal)[order] = coefficient
+        magnet = SimpleNamespace(
+            sim_index=0, max_order=order, B=normal, A=skew, length=length,
+        )
+        twiss = {'s': np.array([0., 1.]), 'x': np.zeros(2), 'y': np.zeros(2)}
+        lattice = Mock(spec=XSuiteLattice) if xsuite else SimpleNamespace()
+        lattice.get_twiss = lambda use_design=False: twiss
+        settings = SimpleNamespace(magnets={'m': magnet})
+        sc = SimpleNamespace(
+            lattice=lattice,
+            magnet_settings=settings,
+            design_magnet_settings=settings,
+            support_system=SimpleNamespace(
+                get_total_offset=lambda index: (0., 0.),
+                get_total_rotation=lambda index: (np.pi / (2 * (order + 1)), 0., 0.),
+            ),
+        )
+
+        strengths = get_integrated_strengths_with_feeddown(sc, use_design=use_design)
+
+        if use_design:
+            expected_normal, expected_skew = (0., 1.) if initially_skew else (1., 0.)
+        else:
+            expected_normal, expected_skew = (1., 0.) if initially_skew else (0., -1.)
+        assert strengths['norm'][order][0] == pytest.approx(expected_normal, abs=1e-14)
+        assert strengths['skew'][order][0] == pytest.approx(expected_skew, abs=1e-14)
+
     def test_uses_average_closed_orbit_for_feeddown(self):
         """Feeddown uses the average closed orbit across the magnet element."""
         magnet = SimpleNamespace(

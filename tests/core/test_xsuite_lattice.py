@@ -54,6 +54,67 @@ def test_xsuite_track_mean_chunked_detuned_rf(use_design):
         np.testing.assert_array_equal(transmission, np.ones(15))
 
 
+@pytest.fixture
+def aperture_lattice():
+    xt = pytest.importorskip('xtrack')
+    line = xt.Line(elements=[
+        xt.Drift(length=1.0),
+        xt.LimitRect(min_x=-0.01, max_x=0.01),
+    ])
+    line.particle_ref = xt.Particles(p0c=3e9, mass0=xt.ELECTRON_MASS_EV)
+    line.build_tracker(compile=False)
+    lattice = XSuiteLattice.model_construct(lattice_file='unused.json')
+    lattice._ring = line
+    lattice._design = line.copy()
+    lattice._design.build_tracker(compile=False)
+    return lattice
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize('use_design', [False, True])
+def test_xsuite_chunked_losses(aperture_lattice, use_design):
+    """Losses and particle identity persist through every chunk boundary."""
+    lattice = aperture_lattice
+    bunch = np.zeros((3, 6))
+    bunch[:, 0] = [0.02, 0.001, 0.007]
+    bunch[:, 1] = [0.0, 0.001, 0.002]
+    initial = bunch.copy()
+    coordinates = ['x', 'px', 'y', 'py', 'tau', 'delta']
+    expected = lattice.track(bunch, indices=[0, 2], n_turns=5,
+                             use_design=use_design, coordinates=coordinates)
+    np.testing.assert_array_equal(expected[0, :, 0, 0], initial[:, 0])
+
+    for chunk_size in (1, 2):
+        continued = bunch.copy()
+        chunks = []
+        for start in range(0, 5, chunk_size):
+            chunks.append(lattice.track(
+                continued, indices=[0, 2], n_turns=min(chunk_size, 5 - start),
+                use_design=use_design, coordinates=coordinates,
+                modify_bunch_in_place=True, start_turn=start))
+        np.testing.assert_allclose(np.concatenate(chunks, axis=-1), expected,
+                                   rtol=1e-12, atol=1e-12)
+        assert np.all(np.isnan(continued[[0, 2]]))
+        assert continued[1, 0] == pytest.approx(0.006)
+
+        lattice.turns_per_chunk = chunk_size
+        _, transmission = lattice.track_mean(
+            bunch, indices=[2], n_turns=5, use_design=use_design)
+        np.testing.assert_allclose(transmission, [2 / 3, 1 / 3, 1 / 3, 1 / 3, 1 / 3])
+    np.testing.assert_array_equal(bunch, initial)
+
+
+@pytest.mark.regression
+def test_xsuite_all_particles_lost_stay_lost(aperture_lattice):
+    bunch = np.zeros((2, 6))
+    bunch[:, 0] = 0.02
+    aperture_lattice.track(bunch, modify_bunch_in_place=True)
+    assert np.all(np.isnan(bunch))
+    result = aperture_lattice.track(bunch, n_turns=3, modify_bunch_in_place=True)
+    assert np.all(np.isnan(result))
+    assert np.all(np.isnan(bunch))
+
+
 def test_xsuite_get_twiss_exposes_chromatic_keys():
     """XSuiteLattice.get_twiss maps chromatic Twiss fields into pySC keys."""
     values = np.array([0.0, 1.0, 2.0])

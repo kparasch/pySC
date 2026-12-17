@@ -116,9 +116,14 @@ class XSuiteLattice(Lattice):
         else:
             line = self._ring
 
-        particles = line.build_particles(x = bunch[:, 0], px = bunch[:, 1],
-                             y = bunch[:, 2], py = bunch[:, 3],
-                             zeta = bunch[:, 4], delta = bunch[:, 5])
+        # NaN rows carry particle losses between calls, as in the AT backend.
+        lost = ~np.all(np.isfinite(bunch), axis=1)
+        initial = bunch.copy()
+        initial[lost] = 0.0
+        particles = line.build_particles(x = initial[:, 0], px = initial[:, 1],
+                             y = initial[:, 2], py = initial[:, 3],
+                             zeta = initial[:, 4], delta = initial[:, 5])
+        particles.state[lost] = 0
         particles.at_turn[:] = start_turn
 
         ## transform coordinates to indices
@@ -149,19 +154,20 @@ class XSuiteLattice(Lattice):
                 for jj in range(state.shape[0]):
                     for kk in range(n_indices):
                         if state[jj, kk] == 1:
-                            pid_idx = pid[jj, kk] - 1
+                            pid_idx = pid[jj, kk]
                             for ii in range(n_coords):
                                 out[ii, pid_idx, kk, turn] = gathered_coords[ii][jj, kk]
             else:
                 break
 
         if modify_bunch_in_place:
-            bunch[:, 0] = particles.x
-            bunch[:, 1] = particles.px
-            bunch[:, 2] = particles.y
-            bunch[:, 3] = particles.py
-            bunch[:, 4] = particles.zeta
-            bunch[:, 5] = particles.delta
+            # XSuite can reorder particles after losses. Restore original rows
+            # by their zero-based IDs and leave lost particles marked as NaN.
+            alive = particles.state > 0
+            particle_ids = particles.particle_id[alive]
+            bunch[:] = np.nan
+            for column, coordinate in enumerate(('x', 'px', 'y', 'py', 'zeta', 'delta')):
+                bunch[particle_ids, column] = getattr(particles, coordinate)[alive]
         return out
 
     def get_orbit(self, indices: list[int] = None, use_design: bool = False) -> tuple[nparray, nparray]:

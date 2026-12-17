@@ -108,6 +108,32 @@ class TestBadInputsOutputs:
 # ---------------------------------------------------------------------------
 
 class TestEnableDisable:
+    @pytest.mark.regression
+    @pytest.mark.parametrize('kind, prefix', [('inputs', 'cor'), ('outputs', 'bpm')])
+    def test_repeated_disable_preserves_previous_selection(self, kind, prefix):
+        rm = _make_identity_rm(n=4)
+        disable = getattr(rm, f'disable_{kind}')
+        enable = getattr(rm, f'enable_{kind}')
+        output = np.array([1., 2., 3., 4.])
+
+        # Populate the inverse cache before each change to the selection.
+        np.testing.assert_allclose(rm.solve(output), output)
+        disable([f'{prefix}_1'])
+        np.testing.assert_allclose(rm.solve(output), [1., 0., 3., 4.])
+        disable([f'{prefix}_3'])
+        assert getattr(rm, f'bad_{kind}') == [1, 3]
+        np.testing.assert_allclose(rm.solve(output), [1., 0., 3., 0.])
+
+        # Repeated names and empty requests must not re-enable any device.
+        disable([f'{prefix}_3', f'{prefix}_3'])
+        disable([])
+        assert getattr(rm, f'bad_{kind}') == [1, 3]
+        np.testing.assert_allclose(rm.solve(output), [1., 0., 3., 0.])
+
+        enable([f'{prefix}_1'])
+        assert getattr(rm, f'bad_{kind}') == [3]
+        np.testing.assert_allclose(rm.solve(output), [1., 2., 3., 0.])
+
     def test_disable_enable_inputs_by_name(self):
         rm = _make_rm(n_out=6, n_in=4)
         assert rm.bad_inputs == []

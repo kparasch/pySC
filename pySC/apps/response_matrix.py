@@ -267,7 +267,7 @@ class ResponseMatrix(BaseModel):
             assert _input in self.input_names, f"{_input} not found in ResponseMatrix.input_names"
 
         bad_inputs = self.bad_inputs
-        self.bad_inputs = [i for i, x in enumerate(self.input_names) if (x in inputs or x in bad_inputs)]
+        self.bad_inputs = [i for i, x in enumerate(self.input_names) if (x in inputs or i in bad_inputs)]
 
     def enable_inputs(self, inputs: list[str]):
         assert self.input_names is not None, "ResponseMatrix.input_names are not defined"
@@ -297,7 +297,7 @@ class ResponseMatrix(BaseModel):
             assert _output in self.output_names, f"{_output} not found in ResponseMatrix.output_names"
 
         bad_outputs = self.bad_outputs
-        self.bad_outputs = [i for i, x in enumerate(self.output_names) if (x in outputs or x in bad_outputs)]
+        self.bad_outputs = [i for i, x in enumerate(self.output_names) if (x in outputs or i in bad_outputs)]
 
     def enable_outputs(self, outputs: list[str]):
         assert self.output_names is not None, "ResponseMatrix.output_names are not defined"

@@ -333,7 +333,8 @@ class MagnetSettings(BaseModel, extra="forbid"):
             control = self.controls[control_name]
             for link in control._links:
                 if type(link.error) is LinearConv:
-                    new_error = LinearConv(factor=weight*link.error.factor, offset=weight*link.error.offset)
+                    # The original link already contributes the static offset.
+                    new_error = LinearConv(factor=weight*link.error.factor, offset=0.0)
                 else:
                     raise Exception(f'Unknown error type: {type(link.error).__name__}')
 

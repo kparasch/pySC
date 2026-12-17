@@ -244,6 +244,34 @@ def test_add_knob_linearity():
     assert ms.magnets["Q1"].B[1] == pytest.approx(6.0)
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize('weight', [2.0, -1.0])
+def test_knob_does_not_duplicate_link_offset(weight):
+    """A knob adds a weighted setpoint change, without another static offset."""
+    ms, mock_sc = _make_settings()
+    mock_sc.lattice.get_magnet_component.return_value = 0.0
+    ms.add_individually_powered_magnet(
+        sim_index=0, controlled_components=['B2'], magnet_name='Q1', magnet_length=1.0,
+    )
+    ms.connect_links()
+    ms.controls['Q1/B2']._links[0].error = LinearConv(factor=2.0, offset=0.1)
+    ms.set('Q1/B2', 3.0)
+    assert ms.magnets['Q1'].B[1] == pytest.approx(6.1)
+
+    ms.add_knob('knob', ['Q1/B2'], weights=[weight])
+    ms.sendall()
+    assert ms.magnets['Q1'].B[1] == pytest.approx(6.1)
+
+    ms.set('knob', 0.5)
+    assert ms.magnets['Q1'].B[1] == pytest.approx(6.1 + weight)
+    ms.set('knob', 0.0)
+    assert ms.magnets['Q1'].B[1] == pytest.approx(6.1)
+
+    # The original control must still contribute its offset exactly once.
+    ms.set('Q1/B2', 4.0)
+    assert ms.magnets['Q1'].B[1] == pytest.approx(8.1)
+
+
 # ---------------------------------------------------------------------------
 # sendall
 # ---------------------------------------------------------------------------

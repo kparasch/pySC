@@ -45,15 +45,16 @@ def orbit_correction(interface: AbstractInterface, response_matrix: ResponseMatr
         solver=solver
     )
 
-    trims = {corr: trim for corr, trim in zip(correctors, trim_list, strict=False) if trim != 0}
+    corrector_trims = {corr: trim for corr, trim in zip(correctors, trim_list, strict=False) if trim != 0}
+    trims = corrector_trims.copy()
     # if rf is selected, trim_list will be larger than correctors by one element. The last element is the rf frequency.
     if rf:
         trims['rf'] = trim_list[-1]
 
     if apply:
         data = interface.get_many(correctors)
-        for corr in trims.keys():
-            data[corr] += trims[corr] * gain
+        for corr, trim in corrector_trims.items():
+            data[corr] += trim * gain
         interface.set_many(data)
         if rf and trims['rf'] != 0:
             f_rf = interface.get_rf_main_frequency()

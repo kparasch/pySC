@@ -51,6 +51,29 @@ def _bba_config():
 # ---------------------------------------------------------------------------
 
 class TestOrbitCorrection:
+    @pytest.mark.regression
+    def test_applies_orbit_correction_with_rf(self, mock_interface):
+        """Solve and apply an orbit error requiring both correctors and RF."""
+        iface = mock_interface(n_bpms=2)
+        rm = ResponseMatrix(
+            matrix=np.array([[1., 0.], [0., 0.], [0., 1.], [0., 0.]]),
+            input_names=['CH0', 'CV0'],
+            input_planes=['H', 'V'],
+            output_planes=['H', 'H', 'V', 'V'],
+            rf_response=np.array([0., 1e-5, 0., 0.]),
+            rf_weight=1e5,
+        )
+        iface.set_many({'CH0': 0.01, 'CV0': -0.02})
+        initial_frequency = iface.get_rf_main_frequency()
+        iface._orbit_x = np.array([0.001, 0.002])
+        iface._orbit_y = np.array([-0.003, 0.0])
+
+        trims = orbit_correction(iface, rm, rf=True, apply=True)
+
+        assert trims == pytest.approx({'CH0': -0.001, 'CV0': 0.003, 'rf': -200.0})
+        assert iface.get_many(rm.input_names) == pytest.approx({'CH0': 0.009, 'CV0': -0.017})
+        assert iface.get_rf_main_frequency() == pytest.approx(initial_frequency - 200.0, abs=1e-6, rel=0)
+
     def test_computes_trims(self, mock_interface):
         """orbit_correction returns a dict of finite corrector trims."""
         iface = mock_interface(n_bpms=5)

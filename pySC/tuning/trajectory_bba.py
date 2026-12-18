@@ -241,6 +241,7 @@ def trajectory_bba(SC: "SimulatedCommissioning", bpm_name: str, n_corr_steps: in
     except Exception as exc:
         logger.warning(f"Exception | {type(exc).__name__}: {exc}")
         logger.warning(f'Failed to compute trajectory BBA for BPM {bpm_name}')
-        offset, offset_error = 0, np.nan
+        # A failed fit must not replace an existing correction with zero.
+        offset, offset_error = np.nan, np.nan
 
     return offset, offset_error

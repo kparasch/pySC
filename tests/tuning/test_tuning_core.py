@@ -6,6 +6,49 @@ from unittest.mock import MagicMock, call, patch
 from pySC.apps.response_matrix import ResponseMatrix
 from pySC.tuning.tuning_core import Tuning
 
+
+@pytest.mark.regression
+@pytest.mark.parametrize('mode, interface', [
+    ('orbit', 'pySCOrbitInterface'), ('trajectory', 'pySCInjectionInterface'),
+])
+@pytest.mark.parametrize('failed_plane', ['H', 'V'])
+@pytest.mark.parametrize('successful_offset', [0.0, 0.003])
+def test_failed_bba_preserves_existing_correction(mode, interface, failed_plane, successful_offset):
+    """Analysis failure preserves that plane, while valid results still apply."""
+    sc = MagicMock()
+    tuning = sc.tuning
+    tuning._parent = sc
+    tuning.bba_to_quad_true_offset.return_value = (0.0, 0.0)
+    sc.bpm_system.bpm_number.return_value = 0
+    sc.bpm_system.bba_offsets_x = np.array([0.001])
+    sc.bpm_system.bba_offsets_y = np.array([-0.002])
+    sc.bpm_system.reconstruct_true_orbit.side_effect = lambda name, x, y: (x, y)
+    measurement = MagicMock()
+
+    def analyze(data, **kwargs):
+        if data is getattr(measurement, f'{failed_plane}_data'):
+            raise ValueError('BBA fit failed')
+        return MagicMock(offset=successful_offset, offset_error=1e-6)
+
+    module = f'pySC.tuning.{mode}_bba'
+    with patch(f'{module}.{interface}'), \
+         patch(f'{module}.measure_bba', side_effect=lambda **kwargs: iter([(None, measurement)])), \
+         patch(f'{module}.BBAAnalysis.analyze', side_effect=analyze):
+        offsets_x, offsets_y = getattr(Tuning, f'do_{mode}_bba')(
+            tuning, bpm_names=['BPM1'], skip_summary=True,
+        )
+
+    if failed_plane == 'H':
+        assert np.isnan(offsets_x[0])
+        assert offsets_y[0] == successful_offset
+        assert sc.bpm_system.bba_offsets_x[0] == 0.001
+        assert sc.bpm_system.bba_offsets_y[0] == successful_offset
+    else:
+        assert offsets_x[0] == successful_offset
+        assert np.isnan(offsets_y[0])
+        assert sc.bpm_system.bba_offsets_x[0] == successful_offset
+        assert sc.bpm_system.bba_offsets_y[0] == -0.002
+
 # ---------------------------------------------------------------------------
 # Pure helper tests (no AT needed)
 # ---------------------------------------------------------------------------
